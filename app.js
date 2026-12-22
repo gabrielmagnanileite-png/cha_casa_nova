@@ -18,16 +18,31 @@
   const STORAGE_KEY = 'cha_casa_nova_presentes_v1';
   const ADMIN_SESSION_KEY = 'cha_casa_nova_admin_ok';
 
-  const hasSupabase = Boolean(
-    CFG.SUPABASE_URL &&
-    CFG.SUPABASE_ANON_KEY &&
-    window.supabase &&
-    typeof window.supabase.createClient === 'function'
-  );
+  // Aceita URL completa ou apenas o "Project Ref" (ex.: pfwsbufsymmpfswbitfn)
+  function resolveSupabaseUrl(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    if (/^https?:\/\//i.test(s)) return s.replace(/\/+$/, '');
+    if (/^[a-z0-9-]+$/i.test(s)) return 'https://' + s.toLowerCase() + '.supabase.co';
+    return s;
+  }
 
-  const db = hasSupabase
-    ? window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY)
-    : null;
+  const supabaseUrl = resolveSupabaseUrl(CFG.SUPABASE_URL);
+  const supabaseKey = String(CFG.SUPABASE_ANON_KEY || '').trim();
+
+  let db = null;
+  if (supabaseUrl && supabaseKey && window.supabase && typeof window.supabase.createClient === 'function') {
+    try {
+      db = window.supabase.createClient(supabaseUrl, supabaseKey);
+    } catch (err) {
+      console.warn('Supabase inválido; usando modo local:', err);
+      db = null;
+    }
+  } else if (supabaseUrl || supabaseKey) {
+    console.warn('Supabase incompleto (URL ou chave faltando) ou biblioteca não carregada; usando modo local.');
+  }
+
+  const hasSupabase = Boolean(db);
 
   const state = {
     products: [],
@@ -1432,14 +1447,17 @@
   function setSyncStatus() {
     const dot = $('syncDot');
     const label = $('syncLabel');
+    const pill = $('syncPill');
     if (hasSupabase) {
       dot.className = 'sync-dot online';
       label.textContent = 'sincronizado';
-      $('syncPill').title = 'Conectado ao Supabase (lista compartilhada)';
+      pill.title = 'Conectado ao Supabase (' + supabaseUrl + ') — lista compartilhada';
     } else {
       dot.className = 'sync-dot local';
       label.textContent = 'modo local';
-      $('syncPill').title = 'Modo local: os dados ficam salvos apenas neste navegador';
+      pill.title = (CFG.SUPABASE_URL || CFG.SUPABASE_ANON_KEY)
+        ? 'Configuração do Supabase incompleta/inválida — usando modo local'
+        : 'Modo local: os dados ficam salvos apenas neste navegador';
     }
   }
 

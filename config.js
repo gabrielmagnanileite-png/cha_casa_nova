@@ -12,8 +12,8 @@
  */
 window.APP_CONFIG = {
   // --- Supabase (opcional) ---
-  SUPABASE_URL: "pfwsbufsymmpfswbitfn",            // ex: "https://xxxx.supabase.co"
-  SUPABASE_ANON_KEY: "sb_publishable_eYo2dpgIteMsL9Lh9LZTDw_JsJDdbDU",       // ex: "sb_publishable_..."
+  SUPABASE_URL: "https://pfwsbufsymmpfswbitfn.supabase.co", // URL completa do projeto (não só o ref)
+  SUPABASE_ANON_KEY: "sb_publishable_eYo2dpgIteMsL9Lh9LZTDw_JsJDdbDU",
 
   // --- Administração ---
   // PIN simples para liberar a área de cadastro/edição.

@@ -46,18 +46,23 @@ Para que todos vejam a **mesma lista** (e as atualizações que você fizer), pu
 Edite `config.js`:
 
 ```js
-SUPABASE_URL: "https://SEU-PROJETO.supabase.co",
+SUPABASE_URL: "https://SEU-PROJETO.supabase.co", // URL completa (https:// + ref + .supabase.co)
 SUPABASE_ANON_KEY: "SUA_CHAVE_PUBLICAVEL",
 ADMIN_PIN: "um-pin-seu",
 ```
 
-### 3) Publicar
-Você pode publicar a pasta em qualquer hospedagem de site estático:
-- **Render** (Static Site)
-- **Netlify** / **Vercel**
-- **GitHub Pages**
+> Atenção: cole a **Project URL** completa (`https://xxxx.supabase.co`), não apenas o "Project Ref" (`xxxx`). Se o app ficar preso em "modo local" e o botão do anfitrião não responder, confira essa URL e o console do navegador.
 
-Depois é só enviar o link da página no convite.
+### 3) Grants automáticos (importante para o Render)
+Se você rodou o `supabase-schema.sql` antes dos grants, execute também `supabase-grants-fix.sql` no SQL Editor do Supabase. Ele garante `grant select, insert, update, delete on public.cha_presentes to anon, authenticated, service_role`, mantém as policies RLS e recarrega o cache da API (`notify pgrst, 'reload schema'`).
+
+### 4) Publicar no Render
+Na pasta `cha-casa-nova/` já existe um `render.yaml`. No Render:
+1. **New > Blueprint** apontando para o repositório (ou **New > Static Site**).
+2. Se criar pelo formulário: **Build Command** = `true`, **Publish Directory** = `.` (raiz da pasta `cha-casa-nova`).
+3. Publique e envie o link da página no convite.
+
+> Ao publicar sem preencher `SUPABASE_URL`/`SUPABASE_ANON_KEY`, o app roda em modo local e cada convidado vê uma lista própria. Para a lista ser compartilhada, preencha as chaves antes de publicar.
 
 ## Modo local (sem Supabase)
 
