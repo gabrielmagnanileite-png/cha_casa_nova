@@ -457,7 +457,7 @@
       const hasAny = getVisibleProducts().length > 0;
       $('emptyStateText').textContent = hasAny
         ? 'Nenhum presente encontrado com esse filtro. Tente outro termo ou categoria.'
-        : 'Quando o anfitrião cadastrar os itens, eles vão aparecer nesta lista.';
+        : 'Quando os presentes forem cadastrados, eles vão aparecer nesta lista.';
       return;
     }
 
@@ -759,10 +759,10 @@
     const btnLabel = $('btnAdminLabel');
     if (state.isAdmin) {
       panel.classList.remove('hidden');
-      btnLabel.textContent = 'Painel do anfitrião';
+      btnLabel.textContent = 'Administrador';
     } else {
       panel.classList.add('hidden');
-      btnLabel.textContent = 'Área do anfitrião';
+      btnLabel.textContent = 'Administrador';
     }
   }
 
@@ -782,14 +782,14 @@
       // sem PIN configurado: libera
       setAdminUnlocked(true);
       closePinModal();
-      toast('Área do anfitrião liberada (nenhum PIN configurado).', 'success');
+      toast('Acesso de administrador liberado (nenhum PIN configurado).', 'success');
       scrollToAdmin();
       return;
     }
     if (typed && typed === pin) {
       setAdminUnlocked(true);
       closePinModal();
-      toast('Bem-vindo! Área do anfitrião liberada.', 'success');
+      toast('Bem-vindo! Acesso de administrador liberado.', 'success');
       scrollToAdmin();
     } else {
       $('pinError').classList.remove('hidden');
@@ -815,7 +815,7 @@
 
   function logoutAdmin() {
     setAdminUnlocked(false);
-    toast('Você saiu da área do anfitrião.');
+    toast('Você saiu do painel de administrador.');
   }
   // --------------------------------------------------
   // MODAIS

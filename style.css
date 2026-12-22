@@ -1227,3 +1227,129 @@ p, h1, h2, h3, h4, h5, h6 { margin: 0; }
   color: var(--ink-muted);
 }
 .btn.is-loading { opacity: 0.7; pointer-events: none; }
+/* Aviso para convidados */
+.notice-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 16px;
+  margin-bottom: 22px;
+  background: #fbf7f0;
+  border: 1px solid #eee4d5;
+  border-radius: 10px;
+  color: #7d684e;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.notice-bar svg { flex-shrink: 0; color: #b58a5b; }
+.notice-bar p { margin: 0; }
+/* ===========================================
+   MOBILE POLISH (telefone) — vem por último
+   =========================================== */
+@media (max-width: 680px) {
+  /* Header compacto em uma única linha */
+  .header-inner {
+    flex-wrap: nowrap;
+    gap: 8px;
+    min-height: 62px;
+    padding: 8px 0;
+  }
+  .brand { gap: 9px; min-width: 0; flex: 1; }
+  .brand-icon { width: 36px; height: 36px; border-radius: 10px; }
+  .brand-icon svg { width: 19px; height: 19px; }
+  .brand-name { font-size: 17px; letter-spacing: -0.01em; }
+  .header-actions { margin-left: 0; flex-shrink: 0; }
+  #btnAdmin {
+    height: 36px;
+    padding: 0 11px;
+    font-size: 13px;
+    gap: 6px;
+    border-radius: 9px;
+  }
+  #btnAdmin svg { width: 14px; height: 14px; }
+
+  /* Hero mais enxuto */
+  .hero { padding: 30px 0 26px; }
+  .hero-title { font-size: clamp(30px, 8vw, 40px); }
+  .hero-hosts { font-size: 15px; margin-bottom: 10px; }
+  .hero-message { font-size: 15px; line-height: 1.65; }
+  .hero-stats { margin-top: 22px; padding-top: 18px; gap: 24px; }
+  .stat { min-width: 0; }
+  .stat-num { font-size: 28px; }
+
+  /* Lista: corrige altura do campo de busca (flex-basis virava altura) */
+  .main-content { padding-top: 28px; padding-bottom: 40px; }
+  .section-head { margin-bottom: 18px; }
+  .section-title { font-size: 26px; }
+  .toolbar { gap: 10px; margin-bottom: 18px; }
+  .search-wrap { flex: 0 0 auto; max-width: none; }
+  .input { height: 44px; font-size: 16px; }
+  .select-input { height: 44px; }
+  .notice-bar { margin-bottom: 18px; padding: 12px 14px; font-size: 13px; align-items: flex-start; }
+  .notice-bar svg { margin-top: 2px; }
+
+  /* Cards */
+  .products-grid { gap: 14px; }
+  .card-body { padding: 15px 15px 12px; }
+  .card-footer { padding: 0 15px 15px; }
+  .card-title { font-size: 16px; }
+  .card-actions .btn { font-size: 13px; height: 40px; }
+
+  /* Comprados e Pix */
+  .bought-section { margin-top: 28px; }
+  .pix-section { margin-top: 28px; }
+  .pix-card { padding: 20px; gap: 16px; }
+  .pix-card-icon { width: 46px; height: 46px; border-radius: 13px; }
+  .pix-card-icon svg { width: 23px; height: 23px; }
+  .pix-title { font-size: 23px; }
+  .pix-message { font-size: 14px; margin-bottom: 14px; }
+  .pix-key { font-size: 13px; }
+
+  /* Painel administrador */
+  .admin-panel { padding-bottom: 40px; }
+  .admin-panel-inner { padding: 20px 16px 8px; border-radius: 16px; }
+  .admin-head-actions .btn { height: 40px; font-size: 13px; }
+  .summary-card { padding: 14px 14px 12px; }
+  .summary-num { font-size: 26px; }
+  .admin-table-wrap {
+    margin: 0 -16px;
+    padding: 0 16px;
+    border-top: 1px solid var(--line-light);
+  }
+  .admin-table th, .admin-table td { padding: 12px 10px; }
+
+  /* Modais:
+     - centralizados quando há espaço
+     - rolagem confortável em telas baixas
+     - botões com area de toque adequada */
+  .modal-overlay { padding: 12px; align-items: flex-start; }
+  .modal { margin: 0 auto 12px; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
+  .modal-header { padding: 20px 18px 0; }
+  .modal-title { font-size: 24px; }
+  .modal-body { padding: 14px 18px 6px; }
+  .modal-footer { padding: 14px 18px 20px; }
+  .modal-footer .btn { min-height: 42px; }
+  .field { margin-bottom: 13px; }
+  .image-preview img { width: 110px; height: 110px; }
+
+  /* Toast ocupa a largura sem sair da tela */
+  .toast-wrap { left: 16px; right: 16px; bottom: 16px; max-width: none; }
+  .toast { text-align: center; }
+}
+
+@media (max-width: 420px) {
+  .container { width: calc(100% - 28px); }
+  .brand-name { font-size: 15px; }
+  #btnAdmin { padding: 0 9px; font-size: 12px; }
+  #btnAdmin svg { display: none; }
+  .hero-title { font-size: 30px; }
+  .hero-stats { gap: 18px; }
+
+  /* No card único, os dois botoes ficam lado a lado */
+  .card-actions { grid-template-columns: 1fr 1fr; }
+  .card-actions .btn { padding: 0 8px; font-size: 12px; }
+
+  /* Cartoes de resumo em 2 colunas compactas */
+  .admin-summary { gap: 10px; }
+  .summary-label { font-size: 12px; }
+}

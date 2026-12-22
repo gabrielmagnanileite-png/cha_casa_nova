@@ -1,11 +1,11 @@
 ﻿# Chá de Casa Nova — Lista de Presentes
 
-Aplicativo web simples para o seu chá de casa nova: você cadastra os presentes (com link da loja), os convidados reservam o que vão presentear e também podem contribuir via Pix. Você controla tudo pela área do anfitrião.
+Aplicativo web simples para o seu chá de casa nova: você cadastra os presentes (com link da loja), os convidados reservam o que vão presentear e também podem contribuir via Pix. Você controla tudo pelo painel de Administrador.
 
 ## Como funciona
 
 - **Convidados (página pública):** veem a lista de presentes disponíveis, com foto, nome, preço, link da loja e botão **"Quero presentear"** para **reservar** o item (informando o nome, opcionalmente). Também podem contribuir via **Pix** se não quiserem escolher um produto.
-- **Anfitrião (área protegida por PIN):** cadastra, edita, exclui e controla cada item:
+- **Administrador (painel protegido por PIN):** cadastra, edita, exclui e controla cada item:
   - **Reservado:** vê quem reservou; pode **Confirmar compra** ou **Liberar** o presente novamente.
   - **Comprado:** pode **Reabrir** se necessário.
   - **Disponível:** pode **Marcar comprado** direto.
@@ -15,7 +15,7 @@ Presentes reservados ou comprados saem da lista principal e aparecem em "Present
 ## Como usar (rápido)
 
 1. Abra o arquivo `index.html` no navegador (ou publique a pasta).
-2. Clique em **"Área do anfitrião"** e digite o PIN (padrão: `1234`).
+2. Clique em **"Administrador"** e digite o PIN configurado em `config.js`.
 3. Clique em **"Novo presente"**, cole o link do produto e use **"Buscar dados"** para puxar nome/imagem automaticamente (quando possível).
 4. Salve. O presente aparece na lista.
 
@@ -51,7 +51,7 @@ SUPABASE_ANON_KEY: "SUA_CHAVE_PUBLICAVEL",
 ADMIN_PIN: "um-pin-seu",
 ```
 
-> Atenção: cole a **Project URL** completa (`https://xxxx.supabase.co`), não apenas o "Project Ref" (`xxxx`). Se o app ficar preso em "modo local" e o botão do anfitrião não responder, confira essa URL e o console do navegador.
+> Atenção: cole a **Project URL** completa (`https://xxxx.supabase.co`), não apenas o "Project Ref" (`xxxx`). Se o app ficar preso em "modo local" e o botão **Administrador** não responder, confira essa URL e o console do navegador.
 
 ### 3) Grants automáticos (importante para o Render)
 Se você rodou o `supabase-schema.sql` antes dos grants, execute também `supabase-grants-fix.sql` no SQL Editor do Supabase. Ele garante `grant select, insert, update, delete on public.cha_presentes to anon, authenticated, service_role`, mantém as policies RLS e recarrega o cache da API (`notify pgrst, 'reload schema'`).
@@ -81,7 +81,7 @@ Em `config.js` você pode alterar:
 - `EVENT_SUBTITLE` (frase pequena no topo)
 - `HOSTS` (nomes)
 - `WELCOME_MESSAGE` (mensagem para os convidados)
-- `ADMIN_PIN` (PIN da área do anfitrião)
+- `ADMIN_PIN` (PIN do painel Administrador)
 
 ## Arquivos
 
