@@ -1064,7 +1064,7 @@ p, h1, h2, h3, h4, h5, h6 { margin: 0; }
   .modal-footer-right { width: 100%; }
   .modal-footer-right .btn { flex: 1; justify-content: center; }
   .btn-danger-ghost { width: 100%; justify-content: center; }
-  .card-actions { grid-template-columns: 1fr; }
+  .card-actions { gap: 8px; }
 }
 @media (max-width: 420px) {
   .products-grid { grid-template-columns: 1fr; }
@@ -1090,11 +1090,19 @@ p, h1, h2, h3, h4, h5, h6 { margin: 0; }
 .badge-warn::before { background: currentColor; }
 
 .card-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
+  flex-wrap: wrap;
   gap: 10px;
 }
-.card-actions .btn { width: 100%; justify-content: center; height: 42px; padding: 0 10px; }
+.card-actions .btn {
+  flex: 1 1 132px;
+  width: auto;
+  min-width: 0;
+  justify-content: center;
+  height: 42px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
 .btn-reserve {
   background: var(--sage-soft);
   color: var(--sage-dark);
@@ -1364,9 +1372,9 @@ p, h1, h2, h3, h4, h5, h6 { margin: 0; }
   .hero-title { font-size: 30px; }
   .hero-stats { gap: 18px; }
 
-  /* No card único, os dois botoes ficam lado a lado */
-  .card-actions { grid-template-columns: 1fr 1fr; }
-  .card-actions .btn { padding: 0 8px; font-size: 12px; }
+  /* No card único, botões se ajustam sem cortar */
+  .card-actions { gap: 8px; }
+  .card-actions .btn { padding: 0 8px; font-size: 12px; min-width: 0; flex: 1 1 0; }
 
   /* Cartoes de resumo em 2 colunas compactas */
   .admin-summary { gap: 10px; }
