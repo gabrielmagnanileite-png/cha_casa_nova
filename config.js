@@ -4,19 +4,21 @@
  * MODO LOCAL (padrão): se SUPABASE_URL/KEY estiverem vazios, o app usa
  * localStorage (funciona só neste navegador). Ótimo para testar.
  *
- * MODO COMPARTILHADO (recomendado para os convidados): crie um projeto no
- * Supabase, rode o SQL de `supabase-schema.sql` e preencha as chaves abaixo.
+ * MODO COMPARTILHADO (recomendado para os convidados): crie um projeto novo
+ * no Supabase, rode `supabase-schema.sql` (ou `supabase-grants-fix.sql`, que
+ * já inclui tabela, policies e grants) e preencha as chaves abaixo antes de
+ * publicar no Render.
  * A chave anon/publishable é segura no frontend (a segurança vem do RLS).
  */
 window.APP_CONFIG = {
   // --- Supabase (opcional) ---
-  SUPABASE_URL: "",            // ex: "https://xxxx.supabase.co"
-  SUPABASE_ANON_KEY: "",       // ex: "sb_publishable_..."
+  SUPABASE_URL: "pfwsbufsymmpfswbitfn",            // ex: "https://xxxx.supabase.co"
+  SUPABASE_ANON_KEY: "sb_publishable_eYo2dpgIteMsL9Lh9LZTDw_JsJDdbDU",       // ex: "sb_publishable_..."
 
   // --- Administração ---
   // PIN simples para liberar a área de cadastro/edição.
   // Troque para um PIN seu. (Proteção leve, adequada para uso pessoal.)
-  ADMIN_PIN: "1234",
+  ADMIN_PIN: "troquei@2021",
 
   // --- Personalização ---
   EVENT_NAME: "Chá de Casa Nova",
