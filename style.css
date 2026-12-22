@@ -402,6 +402,25 @@ p, h1, h2, h3, h4, h5, h6 { margin: 0; }
   line-height: 1.5;
 }
 
+.input-file {
+  height: auto;
+  min-height: 46px;
+  padding: 9px 12px;
+  line-height: 1.4;
+}
+.input-file::file-selector-button {
+  margin-right: 12px;
+  border: 1px solid #d6e6dd;
+  background: var(--sage-soft);
+  color: var(--sage-dark);
+  padding: 7px 12px;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.input-file::file-selector-button:hover { background: #dcebe5; }
+
 /* ===========================================
    PRODUCT GRID / CARD
    =========================================== */

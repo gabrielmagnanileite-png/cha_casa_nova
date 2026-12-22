@@ -877,23 +877,29 @@
   }
 
   function clearProductForm() {
+    resetAutoFilled();
     $('productId').value = '';
     $('productUrl').value = '';
     $('productName').value = '';
     $('productPrice').value = '';
     $('productCategory').value = '';
     $('productImage').value = '';
+    const file = $('productImageFile');
+    if (file) file.value = '';
     $('productDesc').value = '';
     updateImagePreview('');
   }
 
   function fillProductForm(p) {
+    resetAutoFilled();
     $('productId').value = p.id || '';
     $('productUrl').value = p.url || '';
     $('productName').value = p.nome || '';
     $('productPrice').value = (p.preco !== null && p.preco !== undefined && p.preco !== '') ? formatPrice(p.preco) : '';
     $('productCategory').value = p.categoria || '';
     $('productImage').value = p.imagem_url || '';
+    const file = $('productImageFile');
+    if (file) file.value = '';
     $('productDesc').value = p.descricao || '';
     updateImagePreview(p.imagem_url || '');
   }
@@ -919,6 +925,15 @@
     $('productFormError').textContent = '';
   }
 
+  function readFileAsDataURL(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(reader.error || new Error('Falha ao ler arquivo'));
+      reader.readAsDataURL(file);
+    });
+  }
+
   function updateImagePreview(url) {
     const wrap = $('imagePreviewWrap');
     const img = $('imagePreview');
@@ -940,9 +955,388 @@
     }
   }
   // --------------------------------------------------
-  // METADADOS DO LINK (imagem/nome automático)
+  // METADADOS DO LINK (nome / imagem / preço automáticos)
   // --------------------------------------------------
+  // Estratégia: várias fontes + validação rígida para nunca preencher
+  // o nome da loja ou o logo no lugar do produto (lojas bloqueiam scrapers
+  // e devolvem páginas de verificação com título/imagem genéricos).
   let _fetchingMeta = false;
+  const autoFilled = { name: false, price: false, image: false, desc: false };
+  const AUTO_FIELD_IDS = { name: 'productName', price: 'productPrice', image: 'productImage', desc: 'productDesc' };
+
+  function resetAutoFilled() {
+    autoFilled.name = autoFilled.price = autoFilled.image = autoFilled.desc = false;
+  }
+
+  const STORE_ONLY_TITLE = /^(mercado\s*livre|mercadolivre|magazine\s*luiza|magalu|amazon(\.com\.br)?|amazon\.com|shopee|casas\s*bahia|americanas|ponto\s*frio|extra|havan|leroy\s*merlin|google|facebook|instagram|youtube|wikipedia|página inicial|home)$/i;
+  const BAD_TITLE_TEXT = /(não é possível acessar|account[- ]verification|verificação de conta|acesso bloqueado|acesso negado|página não encontrada|page not found|produto indisponível|item indisponível|erro\s*\d{3}|captcha|cloudflare|just a moment|attention required|suas preferências foram salvas|houve um problema|tente novamente em|confirmar sua identidade|robot check|forbidden|not found|desculpe|protegido|bloquead)/i;
+  const BAD_IMAGE_TEXT = /(logo|favicon|icon|sprite|pixel|beacon|analytic|banner|placeholder|no[-_]?image|not[-_]?found|1x1|spacer|loader|loading|tracking|fls-na\.amazon|\/gno\/|\.svg(\?|$))/i;
+  const BAD_REDIRECT = /(account-verification|login|signin|captcha|verify|blocked|access-denied|forbidden|not-found|indisponivel|indisponível)/i;
+
+  function cleanTitle(title) {
+    let t = String(title || '').replace(/\s+/g, ' ').trim();
+    if (!t) return '';
+    // remove sufixos comuns de loja/SEO
+    t = t
+      .replace(/\s*[-|–—:]\s*(Mercado Livre.*|MercadoLibre.*|Amazon\.com\.br.*|Amazon\.com.*|Amazon.*|Magazine Luiza.*|Magalu.*|Shopee.*|Casas Bahia.*|Americanas.*|Ponto Frio.*|Extra.*|Havan.*|Leroy Merlin.*|Kabum.*|KaBuM!.*|AliExpress.*)$/i, '')
+      .replace(/\s+no\s+Mercado\s+Livre.*$/i, '')
+      .replace(/\s+\|\s+.*$/i, '')
+      .trim();
+    if (t.length > 120) t = t.slice(0, 117).trim() + '...';
+    return t;
+  }
+
+  function nameFromUrl(url) {
+    try {
+      const u = new URL(url);
+      // Mercado Livre: /NOME-DO-PRODUTO/p/MLB... ou /MLB-...-NOME or /nome-do-produto-...
+      let slug = '';
+      const parts = u.pathname.split('/').filter(Boolean);
+      for (const p of parts) {
+        if (/^(p|dp|produto|product|item|MLB-?\d+)$/i.test(p)) continue;
+        if (/^MLB\d+$/i.test(p)) continue;
+        if (/^[A-Z0-9]{8,}$/.test(p) && !/[a-z]/.test(p)) continue; // ASIN/id
+        if (p.length > slug.length && /[a-zA-Z]/.test(p)) slug = p;
+      }
+      if (!slug) return '';
+      // remove IDs do final tipo -MLB123, _123, etc
+      slug = slug
+        .replace(/-?MLB\d+.*$/i, '')
+        .replace(/-\d{6,}.*$/, '')
+        .replace(/[_]+/g, '-')
+        .replace(/\.html?$/i, '')
+        .trim('-');
+      const words = slug.split('-').filter((w) => w && !/^\d+$/.test(w) && w.length < 40);
+      if (words.length < 2) return '';
+      const name = words.slice(0, 14).map((w) => w.length <= 3 ? w.toLowerCase() : (w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())).join(' ').trim();
+      return name.length >= 6 ? name : '';
+    } catch {
+      return '';
+    }
+  }
+
+  function isValidProductName(name, url) {
+    const t = cleanTitle(name);
+    if (t.length < 4) return false;
+    if (BAD_TITLE_TEXT.test(t)) return false;
+    if (STORE_ONLY_TITLE.test(t)) return false;
+    // rejeita se o "nome" for basicamente só o domínio/loja
+    try {
+      const host = domainFromUrl(url || '').replace(/\.(com|com\.br|br|net)$/g, '').replace(/[^a-z0-9]/gi, '');
+      const plain = t.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (host && (plain === host || plain === host + 'br' || plain === host + 'combr')) return false;
+    } catch {}
+    // rejeita nomes genéricos tipo "Produto - Loja" muito curtos
+    if (t.split(/\s+/).length < 2 && t.length < 18) return false;
+    return true;
+  }
+
+  function cleanImageUrl(raw, baseUrl) {
+    const s = String(raw || '').trim();
+    if (!s || s.startsWith('data:')) return '';
+    try {
+      const u = new URL(s, baseUrl || undefined);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
+      if (BAD_IMAGE_TEXT.test(u.href)) return '';
+      return u.href;
+    } catch { return ''; }
+  }
+
+  function isValidProductImage(url, logoUrl, asset) {
+    const s = cleanImageUrl(url);
+    if (!s) return false;
+    if (logoUrl && s === cleanImageUrl(logoUrl)) return false;
+    if (asset && asset.width && asset.height) {
+      if (asset.width < 120 || asset.height < 120) return false;
+      const ratio = asset.width / asset.height;
+      if (ratio > 4 || ratio < 0.25) return false;
+    }
+    return true;
+  }
+
+  function parseProductPrice(raw) {
+    const n = parsePrice(raw);
+    if (n === null || !Number.isFinite(n) || n <= 0 || n > 1000000) return null;
+    return Math.round(n * 100) / 100;
+  }
+
+  function fetchWithTimeout(url, options, ms) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ms);
+    return fetch(url, Object.assign({}, options, { signal: controller.signal }))
+      .finally(() => clearTimeout(timer));
+  }
+
+  function makeCandidate() { return { name: null, image: null, price: null, desc: null }; }
+  function putCandidate(cand, field, value, score) {
+    if (value === null || value === undefined || value === '') return;
+    if (!cand[field] || score > cand[field].score) cand[field] = { value, score };
+  }
+  function mergeCandidates(into, from) {
+    for (const k of ['name', 'image', 'price', 'desc']) {
+      if (from[k] && (!into[k] || from[k].score > into[k].score)) into[k] = from[k];
+    }
+  }
+
+  function extractFromJsonLd(raw) {
+    const items = Array.isArray(raw) ? raw : [raw];
+    for (const item of items) {
+      if (!item) continue;
+      let obj;
+      try { obj = JSON.parse(typeof item === 'string' ? item : JSON.stringify(item)); } catch { continue; }
+      const nodes = Array.isArray(obj) ? obj : (obj && Array.isArray(obj['@graph']) ? obj['@graph'] : [obj]);
+      for (const node of nodes) {
+        if (!node || typeof node !== 'object') continue;
+        const types = [].concat(node['@type'] || []).map(String);
+        if (types.length && !types.some((t) => /product|offer|individualproduct/i.test(t))) continue;
+        const name = isValidProductName(node.name) ? cleanTitle(node.name) : '';
+        let img = node.image;
+        if (Array.isArray(img)) img = img[0];
+        if (img && typeof img === 'object') img = img.url || img['@id'] || '';
+        img = cleanImageUrl(img);
+        const offers = [].concat(node.offers || []);
+        let price = null;
+        for (const o of offers) {
+          if (!o) continue;
+          const p = parseProductPrice(o.price !== undefined ? o.price : (o.priceSpecification && o.priceSpecification.value));
+          if (p !== null) { price = p; break; }
+        }
+        const desc = String(node.description || '').trim();
+        if (name || img || price !== null || desc) return { name, image: img, price, desc };
+      }
+    }
+    return null;
+  }
+
+  function parseProductHtml(html, pageUrl) {
+    const cand = makeCandidate();
+    if (!html || html.length < 200) return { cand, blocked: false };
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const textOf = (el) => (el ? (el.getAttribute('content') || el.getAttribute('data-price') || el.textContent || '') : '').trim();
+    const meta = (sel) => textOf(doc.querySelector(sel));
+    const pageTitle = meta('title');
+    const blocked = BAD_TITLE_TEXT.test(pageTitle) || BAD_TITLE_TEXT.test(meta('meta[property="og:title"]'));
+
+    // 1) JSON-LD Product (mais confiável: nome, imagem e preço estruturados)
+    const ld = Array.from(doc.querySelectorAll('script[type="application/ld+json"]')).map((s) => s.textContent);
+    const structured = extractFromJsonLd(ld);
+    if (structured) {
+      if (structured.name) putCandidate(cand, 'name', structured.name, 4);
+      if (structured.image) putCandidate(cand, 'image', structured.image, 4);
+      if (structured.price !== null) putCandidate(cand, 'price', structured.price, 4);
+      if (structured.desc) putCandidate(cand, 'desc', structured.desc.slice(0, 180), 3);
+    }
+
+    // 2) Meta tags (Open Graph / Twitter / itemprop / product)
+    if (!blocked) {
+      const metaName = cleanTitle(
+        meta('meta[property="og:title"]') || meta('meta[name="twitter:title"]') ||
+        meta('meta[itemprop="name"]') || textOf(doc.querySelector('h1')) || pageTitle
+      );
+      if (isValidProductName(metaName, pageUrl)) putCandidate(cand, 'name', metaName, 3);
+
+      const metaImg = cleanImageUrl(
+        meta('meta[property="og:image:secure_url"]') || meta('meta[property="og:image"]') ||
+        meta('meta[name="twitter:image"]') || meta('meta[itemprop="image"]'), pageUrl
+      );
+      if (metaImg) putCandidate(cand, 'image', metaImg, 3);
+
+      const metaPrice = parseProductPrice(
+        meta('meta[property="product:price:amount"]') || meta('meta[property="og:price:amount"]') ||
+        meta('meta[itemprop="price"]') || textOf(doc.querySelector('[itemprop="price"]'))
+      );
+      if (metaPrice !== null) putCandidate(cand, 'price', metaPrice, 3);
+
+      const metaDesc = meta('meta[property="og:description"]') || meta('meta[name="description"]');
+      if (metaDesc && !BAD_TITLE_TEXT.test(metaDesc)) putCandidate(cand, 'desc', metaDesc.slice(0, 180), 1);
+      if (!cand.name) {
+        const fromUrl = nameFromUrl(pageUrl);
+        if (fromUrl && isValidProductName(fromUrl, pageUrl)) putCandidate(cand, 'name', fromUrl, 1);
+      }
+    }
+
+    // 3) Seletores do DOM (quando as tags não trazem preço/imagem)
+    if (!cand.price) {
+      const priceSelectors = [
+        '[data-price]', '[itemprop="price"]', '#priceblock_ourprice', '#priceblock_dealprice',
+        '.product-price', '.product__price', '.price-tag', '.andes-money-amount__fraction',
+        '#corePrice_feature_div .a-price .a-offscreen', '.a-price .a-offscreen',
+        '.price', '[class*="price-value"]'
+      ];
+      for (const sel of priceSelectors) {
+        const el = doc.querySelector(sel);
+        if (!el) continue;
+        const p = parseProductPrice(textOf(el));
+        if (p !== null) { putCandidate(cand, 'price', p, 2); break; }
+      }
+    }
+    if (!cand.image) {
+      const imgSelectors = [
+        '#landingImage', '#imgBlkFront', '[data-old-hires]', 'img[itemprop="image"]',
+        '.product-image img', '.product__image img', '.product-main__image img', '#main-image img'
+      ];
+      for (const sel of imgSelectors) {
+        const el = doc.querySelector(sel);
+        if (!el) continue;
+        const u = cleanImageUrl(el.getAttribute('data-old-hires') || el.getAttribute('data-zoom-image') || el.getAttribute('src') || el.getAttribute('data-src'), pageUrl);
+        if (u) { putCandidate(cand, 'image', u, 2); break; }
+      }
+    }
+    return { cand, blocked };
+  }
+
+  async function extractFromMicrolink(url) {
+    const p = new URLSearchParams({ url, prerender: 'true' });
+    p.set('data.priceMeta.selector', 'meta[property="product:price:amount"]');
+    p.set('data.priceMeta.attr', 'content');
+    p.set('data.priceItem.selector', '[itemprop="price"]');
+    p.set('data.priceItem.attr', 'content');
+    p.set('data.jsonld.selectorAll', 'script[type="application/ld+json"]');
+    p.set('data.jsonld.attr', 'text');
+    const res = await fetchWithTimeout('https://api.microlink.io/?' + p.toString(), {}, 10000);
+    const json = await res.json();
+    if (!res.ok || !json || json.status !== 'success' || !json.data) return { cand: makeCandidate(), blocked: true };
+    const d = json.data;
+    const cand = makeCandidate();
+    const blocked = (d.statusCode && d.statusCode >= 400) ||
+      BAD_REDIRECT.test(String(d.url || '')) ||
+      BAD_TITLE_TEXT.test(String(d.title || '')) ||
+      BAD_TITLE_TEXT.test(String(d.description || ''));
+
+    if (!blocked) {
+      const logoUrl = d.logo && d.logo.url;
+      const imgUrl = d.image && d.image.url;
+      if (isValidProductImage(imgUrl, logoUrl, d.image)) putCandidate(cand, 'image', cleanImageUrl(imgUrl), 2);
+
+      const structured = extractFromJsonLd(d.jsonld);
+      if (structured) {
+        if (structured.name && isValidProductName(structured.name, url)) putCandidate(cand, 'name', structured.name, 4);
+        if (structured.image && isValidProductImage(structured.image, logoUrl, null)) putCandidate(cand, 'image', structured.image, 4);
+        if (structured.price !== null) putCandidate(cand, 'price', structured.price, 4);
+        if (structured.desc) putCandidate(cand, 'desc', structured.desc.slice(0, 180), 2);
+      }
+
+      if (isValidProductName(d.title, url)) putCandidate(cand, 'name', cleanTitle(d.title), 2);
+
+      const price = parseProductPrice(d.priceMeta || d.priceItem || (structured && structured.price));
+      if (price !== null) putCandidate(cand, 'price', price, 3);
+
+      const desc = String(d.description || '').trim();
+      if (desc && !BAD_TITLE_TEXT.test(desc) && !cand.desc) putCandidate(cand, 'desc', desc.slice(0, 180), 1);
+
+      // fallback: deriva nome do slug da URL quando o título é inútil
+      if (!cand.name) {
+        const fromUrl = nameFromUrl(d.url || url);
+        if (fromUrl && isValidProductName(fromUrl, url)) putCandidate(cand, 'name', fromUrl, 1);
+      }
+    }
+    return { cand, blocked };
+  }
+
+  async function extractFromJinaHtml(url) {
+    const res = await fetchWithTimeout('https://r.jina.ai/' + url, {
+      headers: { 'x-return-format': 'html', 'x-no-cache': 'true' }
+    }, 11000);
+    if (!res.ok) return { cand: makeCandidate(), blocked: false };
+    return parseProductHtml(await res.text(), url);
+  }
+
+  async function extractFromCorsProxies(url) {
+    const proxies = [
+      (u) => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
+      (u) => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u),
+      (u) => 'https://corsproxy.io/?' + encodeURIComponent(u)
+    ];
+    const results = await Promise.allSettled(
+      proxies.map((fn) => fetchWithTimeout(fn(url), {}, 6500).then(async (r) => r.ok ? await r.text() : ''))
+    );
+    for (const r of results) {
+      if (r.status !== 'fulfilled' || !r.value || r.value.length < 200) continue;
+      let html = r.value;
+      if (html.trim().startsWith('{')) {
+        try { html = JSON.parse(html).contents || html; } catch { /* segue como_html */ }
+      }
+      const parsed = parseProductHtml(html, url);
+      if (!parsed.blocked && (parsed.cand.name || parsed.cand.image || parsed.cand.price)) return parsed;
+    }
+    return { cand: makeCandidate(), blocked: false };
+  }
+
+  async function extractFromJinaMarkdown(url) {
+    const res = await fetchWithTimeout('https://r.jina.ai/' + url, {}, 11000);
+    const text = await res.text();
+    const cand = makeCandidate();
+    const finalUrl = (text.match(/^Final URL:\s*(.+)$/m) || [])[1] || '';
+    const blocked = /Warning: Target URL returned error/i.test(text) ||
+      BAD_REDIRECT.test(finalUrl) || BAD_TITLE_TEXT.test(text.slice(0, 600));
+
+    if (!blocked) {
+      const titleMatch = text.match(/^Title:\s*(.+)$/m);
+      if (titleMatch && isValidProductName(titleMatch[1], url)) putCandidate(cand, 'name', cleanTitle(titleMatch[1]), 1);
+      if (!cand.name) {
+        const fromUrl = nameFromUrl(url);
+        if (fromUrl && isValidProductName(fromUrl, url)) putCandidate(cand, 'name', fromUrl, 1);
+      }
+      const body = text.split('Markdown Content:')[1] || '';
+      const mdImages = body.match(/!\[[^\]]*\]\((https?:\/\/[^)\s]+)\)/g) || [];
+      for (const raw of mdImages) {
+        const u = cleanImageUrl(raw.replace(/^!\[[^\]]*\]\(/, '').replace(/\)$/, ''));
+        if (u) { putCandidate(cand, 'image', u, 1); break; }
+      }
+    }
+    return { cand, blocked };
+  }
+
+  async function collectMetadata(url, silent) {
+    const merged = makeCandidate();
+    let blocked = false;
+    const first = await Promise.allSettled([extractFromMicrolink(url), extractFromJinaHtml(url)]);
+    first.forEach((r) => {
+      if (r.status === 'fulfilled') { mergeCandidates(merged, r.value.cand); blocked = blocked || r.value.blocked; }
+    });
+    if (!silent && !(merged.name && merged.image && merged.price)) {
+      const extra = await Promise.allSettled([extractFromCorsProxies(url), extractFromJinaMarkdown(url)]);
+      extra.forEach((r) => {
+        if (r.status === 'fulfilled') { mergeCandidates(merged, r.value.cand); blocked = blocked || r.value.blocked; }
+      });
+    }
+    return { merged, blocked };
+  }
+
+  function applyMetadata(merged, silent, blocked, sourceUrl) {
+    const filled = [];
+    const setField = (key, value) => {
+      const el = $(AUTO_FIELD_IDS[key]);
+      if (silent ? el.value.trim() : (!el.value.trim() || autoFilled[key])) {
+        el.value = value;
+        autoFilled[key] = true;
+        filled.push(key === 'name' ? 'nome' : key === 'price' ? 'preço' : key === 'image' ? 'imagem' : 'observação');
+        if (key === 'image') updateImagePreview(value);
+      }
+    };
+
+    if (merged.name) setField('name', merged.name.value);
+    if (!merged.name && sourceUrl) {
+      const fromUrl = nameFromUrl(sourceUrl);
+      if (fromUrl && isValidProductName(fromUrl, sourceUrl)) setField('name', fromUrl);
+    }
+    if (merged.price) setField('price', formatPrice(merged.price.value));
+    if (merged.image) setField('image', merged.image.value);
+    if (merged.desc) setField('desc', merged.desc.value);
+
+    // Se a loja bloqueou a leitura, limpa dados automáticos antigos (não manuais)
+    if (!silent && blocked && filled.length === 0) {
+      for (const key of Object.keys(AUTO_FIELD_IDS)) {
+        if (autoFilled[key]) {
+          $(AUTO_FIELD_IDS[key]).value = '';
+          autoFilled[key] = false;
+          if (key === 'image') updateImagePreview('');
+        }
+      }
+    }
+    return filled;
+  }
+
   async function fetchLinkMetadata(opts) {
     const silent = Boolean(opts && opts.silent);
     if (_fetchingMeta) return;
@@ -972,57 +1366,34 @@
 
     _fetchingMeta = true;
     try {
-      const endpoint = 'https://api.microlink.io?url=' + encodeURIComponent(rawUrl);
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 12000);
-      const res = await fetch(endpoint, { signal: controller.signal });
-      clearTimeout(timer);
-      if (!res.ok) throw new Error('Falha ao buscar dados do link.');
-      const json = await res.json();
+      const { merged, blocked } = await collectMetadata(rawUrl, silent);
+      const filled = applyMetadata(merged, silent, blocked, rawUrl);
+      if (silent) return;
 
-      if (!json || json.status !== 'success' || !json.data) {
-        throw new Error('Não foi possível ler os dados dessa página.');
-      }
-
-      const data = json.data;
-      let filled = 0;
-
-      // Nome (só preenche se estiver vazio)
-      const title = cleanTitle(data.title || '');
-      if (title && !$('productName').value.trim()) {
-        $('productName').value = title;
-        filled++;
-      }
-
-      // Imagem
-      const imageUrl =
-        (data.image && data.image.url) ||
-        (data.logo && data.logo.url) ||
-        '';
-      if (imageUrl && !$('productImage').value.trim()) {
-        $('productImage').value = imageUrl;
-        updateImagePreview(imageUrl);
-        filled++;
-      }
-
-      // Descrição (só se estiver vazia)
-      const desc = String(data.description || '').trim();
-      if (desc && !$('productDesc').value.trim()) {
-        $('productDesc').value = desc.length > 180 ? desc.slice(0, 177) + '...' : desc;
-        filled++;
-      }
-
-      if (filled > 0) {
-        toast('Dados preenchidos a partir do link. Revise antes de salvar.', 'success');
-      } else if (!silent) {
-        toast('Não encontramos dados novos para preencher. Você pode preencher manualmente.', 'error');
+      if (filled.length > 0) {
+        const missing = [];
+        if (!merged.name) missing.push('nome');
+        if (!merged.image) missing.push('imagem');
+        if (!merged.price) missing.push('preço');
+        clearFormError();
+        if (missing.length) {
+          toast('Preenchido: ' + filled.join(', ') + '. ' +
+            missing.map((m) => m.charAt(0).toUpperCase() + m.slice(1)).join(' e ') +
+            ' não encontrado(s) — confira e complete manualmente.', 'success');
+        } else {
+          toast('Nome, imagem e preço preenchidos a partir do link. Revise antes de salvar.', 'success');
+        }
+      } else if (blocked) {
+        showFormError('A loja bloqueou a leitura automática do link. Preencha nome, preço e imagem manualmente.');
+      } else {
+        showFormError('Não encontramos dados confiáveis nesse link. Preencha nome, preço e imagem manualmente.');
       }
     } catch (err) {
       console.warn('Metadata fetch failed:', err);
       if (!silent) {
         const msg = err && err.name === 'AbortError'
           ? 'A busca demorou demais. Tente novamente ou preencha manualmente.'
-          : 'Não consegui buscar os dados desse link. Você pode preencher manualmente (nome e imagem).';
+          : 'Não consegui buscar os dados desse link. Você pode preencher manualmente (nome, preço e imagem).';
         showFormError(msg);
       }
     } finally {
@@ -1033,19 +1404,6 @@
       const sp = btn.querySelector('.spinner');
       if (sp) sp.remove();
     }
-  }
-
-  function cleanTitle(title) {
-    let t = String(title || '').trim();
-    if (!t) return '';
-    // remove sufixos comuns de loja
-    t = t
-      .replace(/\s*[-|–—]\s*(Mercado Livre|MercadoLibre|Amazon\.com\.br|Amazon|Magazine Luiza|Magalu|Shopee|Casas Bahia|Americanas|Ponto Frio|Extra|Havan|Leroy Merlin).*$/i, '')
-      .replace(/\s*\|\s*.*$/,'')
-      .trim();
-    // limita tamanho
-    if (t.length > 90) t = t.slice(0, 87).trim() + '...';
-    return t;
   }
   // --------------------------------------------------
   // SALVAR / EXCLUIR
@@ -1071,19 +1429,22 @@
       $('productPrice').focus();
       return;
     }
-    if (data.imagem_url && !isValidUrl(normalizeUrl(data.imagem_url))) {
-      // tenta normalizar
-      const fixed = normalizeUrl(data.imagem_url);
-      if (isValidUrl(fixed)) {
-        data.imagem_url = fixed;
-        $('productImage').value = fixed;
+    if (data.imagem_url) {
+      const rawImg = String(data.imagem_url).trim();
+      if (/^data:image\//i.test(rawImg)) {
+        // imagem anexada localmente (data URL) - aceita como está
+        data.imagem_url = rawImg;
       } else {
-        showFormError('A URL da imagem não parece válida.');
-        $('productImage').focus();
-        return;
+        const fixed = normalizeUrl(rawImg);
+        if (isValidUrl(fixed)) {
+          data.imagem_url = fixed;
+          $('productImage').value = fixed;
+        } else {
+          showFormError('A URL da imagem não parece válida.');
+          $('productImage').focus();
+          return;
+        }
       }
-    } else if (data.imagem_url) {
-      data.imagem_url = normalizeUrl(data.imagem_url);
     }
 
     const payload = {
@@ -1235,14 +1596,52 @@
     $('btnDeleteProduct').addEventListener('click', handleDeleteProduct);
     $('btnFetchMeta').addEventListener('click', fetchLinkMetadata);
 
+    // Campos editados manualmente não são sobrescritos por buscas automáticas
+    ['name', 'price', 'image', 'desc'].forEach((key) => {
+      $(AUTO_FIELD_IDS[key]).addEventListener('input', () => { autoFilled[key] = false; });
+    });
+
     // Imagem preview
     $('productImage').addEventListener('input', debounce((e) => {
       updateImagePreview(e.target.value.trim());
     }, 400));
     $('btnRemoveImage').addEventListener('click', () => {
       $('productImage').value = '';
+      const file = $('productImageFile');
+      if (file) file.value = '';
+      autoFilled.image = false;
       updateImagePreview('');
     });
+
+    // Upload de imagem local (anexo) -> converte para dataURL e usa como imagem
+    const imageFileInput = $('productImageFile');
+    if (imageFileInput) {
+      imageFileInput.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        if (!file.type || !file.type.startsWith('image/')) {
+          toast('Selecione um arquivo de imagem válido.', 'error');
+          imageFileInput.value = '';
+          return;
+        }
+        const maxBytes = 1.5 * 1024 * 1024;
+        if (file.size > maxBytes) {
+          toast('Imagem muito grande (máx. 1,5 MB). Escolha uma menor ou use a URL.', 'error');
+          imageFileInput.value = '';
+          return;
+        }
+        try {
+          const dataUrl = await readFileAsDataURL(file);
+          $('productImage').value = dataUrl;
+          autoFilled.image = false;
+          updateImagePreview(dataUrl);
+          toast('Imagem anexada.', 'success');
+        } catch (err) {
+          console.error(err);
+          toast('Não foi possível ler a imagem anexada.', 'error');
+        }
+      });
+    }
 
     // Formata preço ao sair do campo
     $('productPrice').addEventListener('blur', () => {
