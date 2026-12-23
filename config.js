@@ -22,16 +22,16 @@ window.APP_CONFIG = {
 
   // --- Personalização ---
   EVENT_NAME: "Chá de Casa Nova",
-  EVENT_SUBTITLE: "Ajude a montar nosso cantinho com carinho 💚",
+  EVENT_SUBTITLE: "Ajude a montar nosso cantinho!",
   // Nome(s) dos anfitriões exibido na página
   HOSTS: "Gabriel e Keith",
   // Mensagem opcional no topo (deixe "" para ocultar)
-  WELCOME_MESSAGE: "Escolha um presente, clique para abrir o link e comprar no site de sua preferência. Muito obrigado pelo carinho!",
+  WELCOME_MESSAGE: "Escolha um presente, clique para abrir o link e comprar no site de sua preferência!",
 
   // --- Pix (opcional) ---
   // Se preencher a chave, aparece um botão para os convidados presentearem via Pix.
   PIX_KEY: "gabrielmagnanileite@gmail.com", // CPF, e-mail, telefone ou chave aleatória
   PIX_NAME: "Gabriel Magnani Leite",        // nome do beneficiário (usado no QR Code)
   PIX_CITY: "",                             // cidade (opcional, usado no copia-e-cola)
-  PIX_MESSAGE: "Se preferir, você também pode contribuir com um Pix no valor que desejar. 💚",
+  PIX_MESSAGE: "Se preferir, você também pode contribuir com um Pix no valor que desejar!",
 };

@@ -637,7 +637,7 @@
     }
     section.classList.remove('hidden');
     $('pixKeyValue').textContent = key;
-    $('pixMessage').textContent = CFG.PIX_MESSAGE || 'Se preferir, você também pode contribuir com um Pix no valor que desejar.';
+    $('pixMessage').textContent = CFG.PIX_MESSAGE || 'Se preferir, você também pode contribuir com um Pix no valor que desejar!';
     const nameParts = [CFG.PIX_NAME, CFG.PIX_CITY].filter(Boolean);
     $('pixNameDisplay').textContent = nameParts.length ? 'Beneficiário: ' + nameParts.join(' • ') : '';
   }
@@ -1287,14 +1287,56 @@
     return { cand, blocked };
   }
 
+  function extractMercadoLivreId(url) {
+    try {
+      const m = String(url).match(/MLB-?(d{6,})/i);
+      if (m) return 'MLB' + m[1];
+      const u = new URL(url);
+      const parts = u.pathname.split('/').filter(Boolean);
+      for (const part of parts) {
+        const mm = part.match(/^(MLBd{6,})$/i);
+        if (mm) return mm[1].toUpperCase();
+      }
+    } catch {}
+    return '';
+  }
+
+  async function extractFromMercadoLivre(url) {
+    const id = extractMercadoLivreId(url);
+    if (!id) return { cand: makeCandidate(), blocked: false };
+    const res = await fetchWithTimeout('https://api.mercadolibre.com/items/' + encodeURIComponent(id), {}, 8000);
+    if (!res.ok) return { cand: makeCandidate(), blocked: false };
+    const item = await res.json();
+    const cand = makeCandidate();
+    if (item && typeof item === 'object') {
+      const name = cleanTitle(item.title || '');
+      if (name && isValidProductName(name, url)) putCandidate(cand, 'name', name, 5);
+      const price = parseProductPrice(item.price);
+      if (price !== null) putCandidate(cand, 'price', price, 5);
+      const pics = Array.isArray(item.pictures) ? item.pictures : [];
+      const pic = pics.find((p) => p && (p.secure_url || p.url)) || null;
+      const img = cleanImageUrl((pic && (pic.secure_url || pic.url)) || item.thumbnail || '', url);
+      if (img) putCandidate(cand, 'image', img, 5);
+    }
+    return { cand, blocked: false };
+  }
+
   async function collectMetadata(url, silent) {
     const merged = makeCandidate();
     let blocked = false;
+
+    // Fonte específica (Mercado Livre API) - rápida e confiável quando aplicável
+    const specific = await Promise.allSettled([extractFromMercadoLivre(url)]);
+    specific.forEach((r) => {
+      if (r.status === 'fulfilled') { mergeCandidates(merged, r.value.cand); blocked = blocked || r.value.blocked; }
+    });
+    if (merged.name && merged.image && merged.price) return { merged, blocked };
+
     const first = await Promise.allSettled([extractFromMicrolink(url), extractFromJinaHtml(url)]);
     first.forEach((r) => {
       if (r.status === 'fulfilled') { mergeCandidates(merged, r.value.cand); blocked = blocked || r.value.blocked; }
     });
-    if (!silent && !(merged.name && merged.image && merged.price)) {
+    if (!(merged.name && merged.image && merged.price)) {
       const extra = await Promise.allSettled([extractFromCorsProxies(url), extractFromJinaMarkdown(url)]);
       extra.forEach((r) => {
         if (r.status === 'fulfilled') { mergeCandidates(merged, r.value.cand); blocked = blocked || r.value.blocked; }
@@ -1338,8 +1380,11 @@
   }
 
   async function fetchLinkMetadata(opts) {
-    const silent = Boolean(opts && opts.silent);
-    if (_fetchingMeta) return;
+    const silent = Boolean(opts && opts.silent && !opts.preventDefault);
+    if (_fetchingMeta) {
+      if (!silent) toast('A busca já está em andamento. Aguarde alguns segundos...', 'error');
+      return;
+    }
     const rawUrl = normalizeUrl($('productUrl').value);
     if (!rawUrl || !isValidUrl(rawUrl)) {
       if (!silent) {
@@ -1352,13 +1397,12 @@
     if (!silent) clearFormError();
 
     const btn = $('btnFetchMeta');
-    const label = btn.querySelector('.btn-fetch-label');
-    const original = label.textContent;
-    btn.classList.add('is-loading');
-    btn.disabled = true;
-    label.textContent = 'Buscando...';
-    let spinner = btn.querySelector('.spinner');
-    if (!spinner) {
+    const label = btn ? btn.querySelector('.btn-fetch-label') : null;
+    const original = label ? label.textContent : 'Buscar dados';
+    if (btn) { btn.classList.add('is-loading'); btn.disabled = true; }
+    if (label) label.textContent = 'Buscando...';
+    let spinner = btn ? btn.querySelector('.spinner') : null;
+    if (btn && !spinner) {
       spinner = document.createElement('span');
       spinner.className = 'spinner';
       btn.prepend(spinner);
@@ -1372,9 +1416,9 @@
 
       if (filled.length > 0) {
         const missing = [];
-        if (!merged.name) missing.push('nome');
-        if (!merged.image) missing.push('imagem');
-        if (!merged.price) missing.push('preço');
+        if (!merged.name && !filled.includes('nome')) missing.push('nome');
+        if (!merged.image && !filled.includes('imagem')) missing.push('imagem');
+        if (!merged.price && !filled.includes('preço')) missing.push('preço');
         clearFormError();
         if (missing.length) {
           toast('Preenchido: ' + filled.join(', ') + '. ' +
@@ -1383,25 +1427,51 @@
         } else {
           toast('Nome, imagem e preço preenchidos a partir do link. Revise antes de salvar.', 'success');
         }
-      } else if (blocked) {
-        showFormError('A loja bloqueou a leitura automática do link. Preencha nome, preço e imagem manualmente.');
+        return;
+      }
+
+      // Último fallback: tenta pelo menos preencher o nome a partir do link
+      const fromUrl = nameFromUrl(rawUrl);
+      const nameEl = $('productName');
+      if (fromUrl && isValidProductName(fromUrl, rawUrl) && nameEl && !nameEl.value.trim()) {
+        nameEl.value = fromUrl;
+        autoFilled.name = true;
+        clearFormError();
+        toast('Preenchi o nome pelo link. A loja bloqueou a leitura automática da imagem/preço — complete manualmente ou anexe uma foto.', 'success');
+        return;
+      }
+
+      if (blocked) {
+        const msg = 'A loja bloqueou a leitura automática do link. Preencha nome, preço e imagem manualmente (você pode anexar uma foto).';
+        showFormError(msg);
+        toast('Não foi possível ler os dados automaticamente. Preencha manualmente.', 'error');
       } else {
-        showFormError('Não encontramos dados confiáveis nesse link. Preencha nome, preço e imagem manualmente.');
+        const msg = 'Não encontrei dados automáticos desse link. Preencha nome, preço e imagem manualmente (você pode anexar uma foto).';
+        showFormError(msg);
+        toast('Não encontrei dados automáticos para este link.', 'error');
       }
     } catch (err) {
       console.warn('Metadata fetch failed:', err);
       if (!silent) {
-        const msg = err && err.name === 'AbortError'
-          ? 'A busca demorou demais. Tente novamente ou preencha manualmente.'
-          : 'Não consegui buscar os dados desse link. Você pode preencher manualmente (nome, preço e imagem).';
-        showFormError(msg);
+        const fromUrl = nameFromUrl(rawUrl);
+        const nameEl = $('productName');
+        if (fromUrl && isValidProductName(fromUrl, rawUrl) && nameEl && !nameEl.value.trim()) {
+          nameEl.value = fromUrl;
+          autoFilled.name = true;
+          clearFormError();
+          toast('Preenchi o nome pelo link. Não foi possível ler imagem/preço automaticamente.', 'success');
+        } else {
+          const msg = err && err.name === 'AbortError'
+            ? 'A busca demorou demais. Tente novamente ou preencha manualmente.'
+            : 'Não consegui buscar os dados desse link. Você pode preencher manualmente (nome, preço e imagem).';
+          showFormError(msg);
+        }
       }
     } finally {
       _fetchingMeta = false;
-      btn.classList.remove('is-loading');
-      btn.disabled = false;
-      label.textContent = original;
-      const sp = btn.querySelector('.spinner');
+      if (btn) { btn.classList.remove('is-loading'); btn.disabled = false; }
+      if (label) label.textContent = original;
+      const sp = btn ? btn.querySelector('.spinner') : null;
       if (sp) sp.remove();
     }
   }
@@ -1594,7 +1664,7 @@
     $('btnCancelProduct').addEventListener('click', () => closeModal('productModal'));
     $('productForm').addEventListener('submit', handleSaveProduct);
     $('btnDeleteProduct').addEventListener('click', handleDeleteProduct);
-    $('btnFetchMeta').addEventListener('click', fetchLinkMetadata);
+    $('btnFetchMeta').addEventListener('click', () => fetchLinkMetadata());
 
     // Campos editados manualmente não são sobrescritos por buscas automáticas
     ['name', 'price', 'image', 'desc'].forEach((key) => {
