@@ -1022,7 +1022,14 @@ p, h1, h2, h3, h4, h5, h6 { margin: 0; }
   color: var(--ink-muted);
 }
 .footer-inner p + p { margin-top: 6px; }
-.footer-note { font-size: 13px; color: #7e8a85; }
+.footer-note { font-size: 13px; color: #8a7f77; line-height: 1.75; }
+.footer-thanks {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 15px;
+  color: var(--ink-muted);
+  font-weight: 500;
+}
 
 /* ===========================================
    RESPONSIVE
